@@ -26,12 +26,15 @@ Usage: python3 quantum810.py         (window)
       python3 quantum810.py --anc off|on|talkthru
       python3 quantum810.py --sidetone off|low|mid|high
       python3 quantum810.py --autooff never|30|60|120   (minutes)
+      python3 quantum810.py --dongle-volume N   (0-100, dongle's own volume)
       python3 quantum810.py --status (JSON for the GNOME extension)
 """
 import fcntl
 import glob
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 
@@ -274,11 +277,52 @@ def bluetooth_headphone():
     return None
 
 
+# The dongle's own playback volume (ALSA "PCM Playback Volume", 0..74 = -74..0 dB).
+# PipeWire's digital (IEC958) output never changes it, and the dongle starts at 51 (-23 dB).
+DONGLE_VOLUME_MAX = 74
+DONGLE_VOLUME_CONTROLS = ("numid=3", "numid=7")   # playback devices 0 and 1
+
+
+def find_alsa_card():
+    """ALSA card number of the dongle, or None."""
+    for card in glob.glob("/sys/class/sound/card*"):
+        dev = os.path.realpath(os.path.join(card, "device"))
+        # The card hangs off a USB interface; the IDs are on its parent device
+        for d in (dev, os.path.dirname(dev)):
+            try:
+                with open(os.path.join(d, "idVendor")) as v, open(os.path.join(d, "idProduct")) as p:
+                    if (int(v.read(), 16), int(p.read(), 16)) == (VID, PID):
+                        return int(card.rsplit("card", 1)[1])
+            except (OSError, ValueError):
+                continue
+    return None
+
+
+def read_dongle_volume():
+    """Dongle playback volume in % (device 0), or None."""
+    card = find_alsa_card()
+    if card is None:
+        return None
+    out = subprocess.run(["amixer", "-c", str(card), "cget", DONGLE_VOLUME_CONTROLS[0]],
+                         capture_output=True, text=True).stdout
+    m = re.search(r": values=(\d+)", out)
+    return round(100 * int(m.group(1)) / DONGLE_VOLUME_MAX) if m else None
+
+
+def set_dongle_volume(pct):
+    card = find_alsa_card()
+    if card is None:
+        raise RuntimeError("Dongle sound card not found.")
+    raw = round(DONGLE_VOLUME_MAX * max(0, min(100, pct)) / 100)
+    for ctl in DONGLE_VOLUME_CONTROLS:
+        subprocess.run(["amixer", "-q", "-c", str(card), "cset", ctl, f"{raw},{raw}"], check=True)
+
+
 def status_cli():
     try:
         hs = Headset()
         out = dict(hs.read_all(), color=load_config().get("color"), source="jbl",
-                   name="JBL Quantum 810")
+                   name="JBL Quantum 810", dongle_volume=read_dongle_volume())
     except (RuntimeError, OSError) as e:
         out = bluetooth_headphone() or {"battery": None, "lights": None, "error": str(e)}
     print(json.dumps(out))
@@ -498,6 +542,13 @@ if __name__ == "__main__":
             name = next(n for n in SETTINGS if f"--{n}" in sys.argv)
             i = sys.argv.index(f"--{name}")
             setting_cli(name, sys.argv[i + 1] if i + 1 < len(sys.argv) else "")
+        elif "--dongle-volume" in sys.argv:
+            i = sys.argv.index("--dongle-volume")
+            try:
+                set_dongle_volume(int(sys.argv[i + 1]))
+            except (IndexError, ValueError):
+                sys.exit("Use: --dongle-volume 0-100")
+            print(f"dongle volume = {read_dongle_volume()}%")
         elif "--color" in sys.argv:
             i = sys.argv.index("--color")
             color_cli(sys.argv[i + 1] if i + 1 < len(sys.argv) else "")

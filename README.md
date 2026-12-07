@@ -6,6 +6,7 @@ Battery and controls for the **JBL Quantum 810 Wireless** headset (USB dongle `0
 
 - Top bar: headset icon and battery percentage, orange at 20% and red at 10%, with a notification.
 - Menu: microphone and game/chat mix (read-only), noise cancelling, sidetone and auto power-off (configurable), lighting on/off and RGB color (including "Green + Yellow").
+- **Dongle volume** slider: the dongle has its own playback volume, before GNOME's. It starts at -23 dB, which makes the headset quiet even with GNOME at 100%; 100% here is 0 dB.
 - `quantum810` GTK app and command line:
 
 ```bash
@@ -15,6 +16,7 @@ quantum810 --color 00ff00,ffff00
 quantum810 --anc off|on|talkthru
 quantum810 --sidetone off|low|mid|high
 quantum810 --autooff never|30|60|120
+quantum810 --dongle-volume 100    # the dongle's own volume, 0-100
 ```
 
 ## Install

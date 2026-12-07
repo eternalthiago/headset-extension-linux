@@ -10,6 +10,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
+import * as Slider from 'resource:///org/gnome/shell/ui/slider.js';
 
 // The .deb package installs to /usr/bin; a manual install lives in ~/.local/bin
 const SCRIPT = GLib.find_program_in_path('quantum810') ??
@@ -127,6 +128,18 @@ class Indicator extends PanelMenu.Button {
             this.menu.addMenuItem(item);
             this._rows[key] = value;
         }
+        // The dongle's own volume, before GNOME's: the dongle starts at -23 dB
+        this._volume = new PopupMenu.PopupBaseMenuItem({activate: false});
+        this._volume.add_child(new St.Label({text: 'Dongle volume', y_align: Clutter.ActorAlign.CENTER}));
+        this._volumeSlider = new Slider.Slider(0);
+        this._volumeSlider.x_expand = true;
+        this._volume.add_child(this._volumeSlider);
+        this._volumeValue = new St.Label({text: '—', y_align: Clutter.ActorAlign.CENTER,
+            style: 'min-width: 3em; text-align: right;'});
+        this._volume.add_child(this._volumeValue);
+        this._volumeSlider.connect('notify::value', () => this._onVolumeChanged());
+        this.menu.addMenuItem(this._volume);
+
         this._jblSep = new PopupMenu.PopupSeparatorMenuItem();
         this.menu.addMenuItem(this._jblSep);
 
@@ -188,7 +201,7 @@ class Indicator extends PanelMenu.Button {
         }
         // Bluetooth headphones: battery only; the controls below are JBL-only
         const jbl = st.source !== 'bluetooth';
-        for (const item of [this._jblSep, this._lights, this._colors,
+        for (const item of [this._jblSep, this._lights, this._colors, this._volume,
             ...Object.values(this._settings).map(([, sub]) => sub),
             ...Object.values(this._rows).map(label => label.get_parent())])
             item.visible = jbl;
@@ -204,11 +217,34 @@ class Indicator extends PanelMenu.Button {
             for (const [value, item] of sub._options)
                 item.setOrnament(st[key] === value ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
         }
+        // Older script versions don't report it: keep the slider hidden then
+        this._volume.visible = jbl && typeof st.dongle_volume === 'number';
+        if (this._volume.visible && !this._volumeTimer) {
+            this._volumeSyncing = true;
+            this._volumeSlider.value = st.dongle_volume / 100;
+            this._volumeSyncing = false;
+            this._volumeValue.text = `${st.dongle_volume}%`;
+        }
         this._lights.setSensitive(st.lights !== null);
         this._lights.setToggleState(st.lights === 1);
         this._colors.setSensitive(st.lights !== null);
         const cur = COLORS.find(([, hex]) => hex === st.color);
         this._colors.label.text = cur ? `Color: ${cur[0]}` : (st.color ? `Color: #${st.color}` : 'Color');
+    }
+
+    // Applied 200 ms after the slider stops moving, not on every step of a drag
+    _onVolumeChanged() {
+        if (this._volumeSyncing)
+            return;
+        const pct = Math.round(this._volumeSlider.value * 100);
+        this._volumeValue.text = `${pct}%`;
+        if (this._volumeTimer)
+            GLib.source_remove(this._volumeTimer);
+        this._volumeTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+            this._volumeTimer = null;
+            run(['--dongle-volume', String(pct)]).catch(logError);
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _checkBattery(pct, name) {
@@ -234,6 +270,10 @@ class Indicator extends PanelMenu.Button {
     }
 
     destroy() {
+        if (this._volumeTimer) {
+            GLib.source_remove(this._volumeTimer);
+            this._volumeTimer = null;
+        }
         if (this._timer) {
             GLib.source_remove(this._timer);
             this._timer = null;
