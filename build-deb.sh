@@ -11,6 +11,7 @@ rm -rf "$BUILD" && mkdir -p "$BUILD" dist
 P="$BUILD/jbl-quantum810"
 install -Dm755 quantum810.py "$P/usr/bin/quantum810"
 install -Dm644 70-jbl-quantum810.rules "$P/usr/lib/udev/rules.d/70-jbl-quantum810.rules"
+install -Dm644 99-jbl-quantum810-volume.rules "$P/usr/lib/udev/rules.d/99-jbl-quantum810-volume.rules"
 mkdir -p "$P/usr/share/gnome-shell/extensions"
 cp -r jbl-quantum810@local "$P/usr/share/gnome-shell/extensions/"
 install -Dm644 /dev/stdin "$P/usr/share/applications/jbl-quantum810.desktop" <<'EOF'

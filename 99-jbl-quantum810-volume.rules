@@ -1,0 +1,4 @@
+# The dongle starts with its own playback volume at 51/74 (-23 dB), and PipeWire's
+# digital (IEC958) output never changes it. Set it to 0 dB whenever the dongle is
+# detected. Numbered after 90-alsa-restore so a stale saved state can't undo it.
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", ATTRS{idVendor}=="0ecb", ATTRS{idProduct}=="2069", RUN+="/usr/bin/amixer -q -c %n cset numid=3 74,74", RUN+="/usr/bin/amixer -q -c %n cset numid=7 74,74"

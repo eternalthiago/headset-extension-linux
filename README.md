@@ -25,7 +25,7 @@ sudo apt install ./dist/jbl-quantum810_1.0.0_all.deb
 gnome-extensions enable jbl-quantum810@local
 ```
 
-Restart GNOME Shell (X11: Alt+F2, `r`, Enter; Wayland: log out and back in). The package installs the `70-jbl-quantum810.rules` udev rule, which gives access to the dongle without root.
+Restart GNOME Shell (X11: Alt+F2, `r`, Enter; Wayland: log out and back in). The package installs the `70-jbl-quantum810.rules` udev rule, which gives access to the dongle without root. It also installs `99-jbl-quantum810-volume.rules`, which sets the dongle's own playback volume to 0 dB when it is detected: the dongle starts at -23 dB and the GNOME volume does not change it, so the headset sounds quiet even at 100%.
 
 ## HID protocol notes
 
